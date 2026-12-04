@@ -12,6 +12,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Giải nén mã nguồn. Tự tìm thư mục dự án (chỗ có gradlew) nên không phụ thuộc
+      # vào tên thư mục trong file zip.
+      # Trong repo chỉ nên để MỘT file .zip mã nguồn (hoặc để sẵn mã nguồn ở thư mục gốc).
       - name: Unzip source
         run: |
           if [ -f gradlew ]; then
@@ -36,6 +39,18 @@ jobs:
           echo "Thư mục dự án: $PROJECT_DIR"
           ls "$PROJECT_DIR"
 
+      # Thư mục TinySoundFont là git submodule nên trống trong file zip (thiếu tsf.h, tml.h).
+      # Tải thư viện về trước khi build phần native.
+      - name: Fetch TinySoundFont
+        run: |
+          D="$PROJECT_DIR/app/src/main/cpp/mmapi_tsf/TinySoundFont"
+          if [ ! -f "$D/tsf.h" ] || [ ! -f "$D/tml.h" ]; then
+            rm -rf "$D"
+            git clone --depth 1 https://github.com/schellingb/TinySoundFont.git "$D"
+          fi
+          ls "$D"
+
+      # J2ME Loader 1.9.1 cần JDK 21
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -43,11 +58,13 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # J2ME Loader 1.9.1 cần NDK 29.0.14206865 (ndkBuild dùng cho thư viện native)
       - name: Install NDK 29.0.14206865
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865"
 
+      # Nếu đã đặt secrets thì dùng khoá của bạn, nếu không sẽ tạo khoá tạm.
       - name: Prepare signing key
         working-directory: ${{ env.PROJECT_DIR }}
         env:
